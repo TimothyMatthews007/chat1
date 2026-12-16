@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <uses-feature
+        android:name="android.software.telephony"
+        android:required="false" />
+
+    <application
+        android:allowBackup="true"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Chat1"
+        tools:targetApi="34">
+
+        <!-- ── RCS Service (required for RCS capability) ── -->
+        <service
+            android:name=".RcsManagerService"
+            android:permission="android.permission.BIND_RCS_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.telecom.action.RCS_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.telecom.RCS_SERVICE_CAPABILITIES"
+                android:value="RCS_CAPABLE" />
+        </service>
+
+        <!-- ── Activities ── -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ChatActivity"
+            android:exported="false" />
+
+    </application>
+</manifest>
