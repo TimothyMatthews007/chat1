@@ -33,8 +33,6 @@ class MessageAdapter(
         }
     }
 
-    fun getItemCount() = items.size
-
     inner class MessageVH(val binding: ItemMessageBinding) :
         RecyclerView.ViewHolder(binding.root)
 
