@@ -8,11 +8,9 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
-    <uses-feature
-        android:name="android.software.telephony"
-        android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.software.telephony" android:required="false" />
 
     <application
         android:allowBackup="true"
@@ -21,7 +19,7 @@
         android:theme="@style/Theme.Chat1"
         tools:targetApi="34">
 
-        <!-- ── RCS Service (required for RCS capability) ── -->
+        <!-- ── RCS Service (shell kept for compatibility) ── -->
         <service
             android:name=".RcsManagerService"
             android:permission="android.permission.BIND_RCS_SERVICE"
@@ -33,6 +31,26 @@
                 android:name="android.telecom.RCS_SERVICE_CAPABILITIES"
                 android:value="RCS_CAPABLE" />
         </service>
+
+        <!-- ── Required for Default SMS app role eligibility ── -->
+        <receiver
+            android:name=".SmsDeliverReceiver"
+            android:permission="android.permission.BROADCAST_SMS"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_DELIVER" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".WapPushDeliverReceiver"
+            android:permission="android.permission.BROADCAST_WAP_PUSH"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
+                <data android:mimeType="application/vnd.wap.mms-message" />
+            </intent-filter>
+        </receiver>
 
         <!-- ── Activities ── -->
         <activity
@@ -46,7 +64,15 @@
 
         <activity
             android:name=".ChatActivity"
-            android:exported="false" />
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.SENDTO" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+            </intent-filter>
+        </activity>
 
     </application>
+
 </manifest>
