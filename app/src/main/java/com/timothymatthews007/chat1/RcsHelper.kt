@@ -1,116 +1,54 @@
 package com.timothymatthews007.chat1
 
 import android.content.Context
-import android.telecom.RcsConversation
-import android.telecom.RcsConversationMessage
-import android.telecom.RcsManager
-import android.telecom.RcsMessageSendRequest
-import android.util.Log
-import java.util.concurrent.Executor
+import android.content.pm.PackageManager
+import android.os.Build
+import android.telephony.SmsManager
+import androidx.core.content.ContextCompat
 
-/**
- * Wraps the Android RcsManager (API 33+) so the rest of the app
- * doesn't have to deal with the platform API directly.
- *
- * Falls back gracefully when the device / carrier has no RCS support.
- */
 object RcsHelper {
 
-    private const val TAG = "RcsHelper"
-    private val executor = Executor()
-
+    /**
+     * Checks if the device has cellular SMS capability.
+     * Kept as isRcsSupported() so MainActivity.kt works without changes.
+     */
     fun isRcsSupported(context: Context): Boolean {
+        return context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+    }
+
+    /**
+     * Checks if SEND_SMS runtime permission is granted.
+     */
+    fun hasSmsPermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.SEND_SMS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Sends a real SMS message (automatically splits long messages).
+     */
+    fun sendSms(context: Context, destinationAddress: String, messageText: String): Boolean {
+        if (!hasSmsPermission(context)) return false
         return try {
-            val manager = RcsManager.getInstance(context)
-            val caps = manager.getSupportedCapabilities()
-            Log.d(TAG, "RCS supported = ${caps.isRcsCapable}")
-            caps.isRcsCapable
+            val smsManager: SmsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.getSystemService(SmsManager::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                SmsManager.getDefault()
+            }
+
+            val parts = smsManager.divideMessage(messageText)
+            if (parts.size > 1) {
+                smsManager.sendMultipartTextMessage(destinationAddress, null, parts, null, null)
+            } else {
+                smsManager.sendTextMessage(destinationAddress, null, messageText, null, null)
+            }
+            true
         } catch (e: Exception) {
-            Log.w(TAG, "RcsManager not available", e)
+            e.printStackTrace()
             false
-        }
-    }
-
-    /**
-     * Fetch the RCS conversation for a phone number, if one exists.
-     * Returns null when the address has no RCS conversation yet.
-     */
-    fun getConversation(context: Context, address: String): RcsConversation? {
-        return try {
-            val manager = RcsManager.getInstance(context)
-            manager.getRcsConversations()
-                .find { it.getAddress() == address }
-        } catch (e: Exception) {
-            Log.w(TAG, "getConversation failed", e)
-            null
-        }
-    }
-
-    /**
-     * Send a text message through RCS.  Returns the platform
-     * PendingResult so the caller can chain .get() / .whenComplete().
-     */
-    fun sendMessage(
-        context: Context,
-        address: String,
-        body: String
-    ): android.telecom.PendingResult<String>? {
-        return try {
-            val conversation = getConversation(context, address)
-                ?: return null  // caller falls back to SMS
-
-            val request = RcsMessageSendRequest.Builder()
-                .setMessageBody(body)
-                .build()
-
-            conversation.sendMessage(request)
-        } catch (e: Exception) {
-            Log.e(TAG, "sendMessage failed, will fall back to SMS", e)
-            null
-        }
-    }
-
-    /**
-     * Convert platform RcsConversationMessage objects into our
-     * app-level [Message] model for the UI.
-     */
-    fun mapMessages(context: Context, address: String): List<Message> {
-        val conversation = getConversation(context, address) ?: return emptyList()
-        return try {
-            conversation.getConversationMessages().map { msg ->
-                Message(
-                    id        = msg.getMessageId(),
-                    body      = msg.getMessageBody() ?: "",
-                    timestamp = msg.getTimestamp(),
-                    isFromMe  = msg.getSenderNumber() == null,
-                    deliveryState = when (msg.getDeliveryState()) {
-                        RcsConversationMessage.DELIVERY_STATE_READ     -> "READ"
-                        RcsConversationMessage.DELIVERY_STATE_DELIVERED -> "DELIVERED"
-                        else -> "SENT"
-                    }
-                )
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "mapMessages failed", e)
-            emptyList()
-        }
-    }
-
-    fun sendReadReceipt(context: Context, address: String) {
-        try {
-            getConversation(context, address)?.sendReadReceipt()
-        } catch (e: Exception) {
-            Log.w(TAG, "sendReadReceipt failed", e)
-        }
-    }
-
-    fun sendTypingIndicator(context: Context, address: String, active: Boolean) {
-        try {
-            if (active) {
-                getConversation(context, address)?.sendTypingIndicator()
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "sendTypingIndicator failed", e)
         }
     }
 }
