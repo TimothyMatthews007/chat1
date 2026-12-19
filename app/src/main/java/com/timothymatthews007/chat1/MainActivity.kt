@@ -1,13 +1,20 @@
 package com.timothymatthews007.chat1
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.ContactsContract
 import android.text.InputType
 import android.util.Log
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.timothymatthews007.chat1.databinding.ActivityMainBinding
 import java.util.function.Consumer
@@ -17,6 +24,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var adapter: ConversationAdapter
     private var unsubscribe: (() -> Unit)? = null
+
+    private var dialogAddressField: EditText? = null
+    private var dialogNameField: EditText? = null
+
+    private val requestReadContactsLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                launchContactPicker()
+            }
+        }
+
+    private val pickContactLauncher =
+        registerForActivityResult(ActivityResultContracts.PickContact()) { contactUri: Uri? ->
+            contactUri ?: return@registerForActivityResult
+            populateContactFromUri(contactUri)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,7 +79,17 @@ class MainActivity : AppCompatActivity() {
             hint = "Contact name (optional)"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
         }
+        val btnPickContact = Button(this).apply {
+            text = "Pick from Contacts"
+            setOnClickListener {
+                requestOrPickContact()
+            }
+        }
 
+        dialogAddressField = etAddress
+        dialogNameField = etName
+
+        container.addView(btnPickContact)
         container.addView(etAddress)
         container.addView(etName)
 
@@ -76,7 +109,70 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener {
+                dialogAddressField = null
+                dialogNameField = null
+            }
             .show()
+    }
+
+    private fun requestOrPickContact() {
+        val hasPermission = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasPermission) {
+            launchContactPicker()
+        } else {
+            requestReadContactsLauncher.launch(Manifest.permission.READ_CONTACTS)
+        }
+    }
+
+    private fun launchContactPicker() {
+        pickContactLauncher.launch(null)
+    }
+
+    private fun populateContactFromUri(contactUri: Uri) {
+        val idProjection = arrayOf(
+            ContactsContract.Contacts._ID,
+            ContactsContract.Contacts.DISPLAY_NAME,
+            ContactsContract.Contacts.HAS_PHONE_NUMBER
+        )
+
+        contentResolver.query(contactUri, idProjection, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return
+
+            val idIndex = cursor.getColumnIndex(ContactsContract.Contacts._ID)
+            val nameIndex = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
+            val hasPhoneIndex = cursor.getColumnIndex(ContactsContract.Contacts.HAS_PHONE_NUMBER)
+
+            val contactId = if (idIndex >= 0) cursor.getString(idIndex) else null
+            val displayName = if (nameIndex >= 0) cursor.getString(nameIndex) else null
+            val hasPhone = if (hasPhoneIndex >= 0) cursor.getInt(hasPhoneIndex) > 0 else false
+
+            if (!displayName.isNullOrBlank()) {
+                dialogNameField?.setText(displayName)
+            }
+
+            if (contactId != null && hasPhone) {
+                contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                    "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+                    arrayOf(contactId),
+                    null
+                )?.use { phoneCursor ->
+                    if (phoneCursor.moveToFirst()) {
+                        val numIndex = phoneCursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                        val number = if (numIndex >= 0) phoneCursor.getString(numIndex) else null
+                        if (!number.isNullOrBlank()) {
+                            dialogAddressField?.setText(number.trim())
+                        }
+                    }
+                }
+            }
+        }
     }
 
     override fun onResume() {
